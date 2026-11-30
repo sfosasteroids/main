@@ -1,0 +1,63 @@
+From a8648e103c1f5bb1be65535cf4ed00eeec277584 Mon Sep 17 00:00:00 2001
+From: "Claude Opus 5.5" <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 09:19:43 +0200
+Subject: [PATCH] (hybris) init: Kill a service's process group, not only its
+ main process
+
+libprocessgroup's per-service cgroups (uid_N/pid_N) are not made on the
+host, so Service::KillProcessGroup() killed only the service's main pid.
+Children in the service's process group were orphaned and kept running
+wherever Android's init would have killed them (timeout_period, stop,
+restart, and Reap() since Android R).
+
+Seen on the Nothing Phone (3a): the vendor's early_eth.sh
+(init.qti.kernel.rc, oneshot, timeout_period 2) runs "Thin_driver &
+Passthru_driver"; after 2 s init killed the script, its background
+subshell was reparented to systemd and polled for an absent automotive
+Ethernet device every 50 ms for the whole boot: 21757 s of CPU in 60 h,
+about 20 process spawns a second.
+
+Every service is a session and process group leader (setsid() in
+SetProcessAttributes), so kill the process group, which reaches what the
+cgroup kill would. Reap() calls this before the process is waited for
+(WNOWAIT), so the group id cannot have been reused.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Change-Id: Iafb4cfb994500a6e4fdbf1f0e9c478e9d4779475
+---
+ init/service.cpp | 19 ++++++++++++++++---
+ 1 file changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/init/service.cpp b/init/service.cpp
+index 0b3bb42..5ee0619 100644
+--- a/init/service.cpp
++++ b/init/service.cpp
+@@ -210,9 +210,22 @@ void Service::KillProcessGroup(int signal) {
+     // These signals must be sent for a successful shutdown.
+     if (!process_cgroup_empty_ || IsRunning()) {
+         LOG(INFO) << "Sending " << SignalName(signal) << " to service '" << name_ << "' (pid "
+-                  << pid_ << ") process group... HYBRIS: killing PID instead of process group.";
+-
+-        kill(pid_, signal);
++                  << pid_ << ") process group...";
++
++        // hybris: libprocessgroup's per-service cgroups (uid_N/pid_N) are not
++        // made on the host, so the cgroup kill below cannot be used. Every
++        // service is a session and process group leader (setsid() in
++        // SetProcessAttributes), so its process group holds what that kill
++        // would reach: the service and the children it did not move away.
++        // Killing only the main process orphaned them, e.g. a vendor script
++        // that runs a polling loop in "func &" kept polling every 50 ms for
++        // the whole boot after its timeout_period killed the script itself.
++        // Reap() calls this before the process is waited for (WNOWAIT), so
++        // the group id is not reused yet.
++        // pid_ > 0: kill(-0) would signal init's own process group.
++        if (pid_ > 0 && kill(-pid_, signal) != 0 && errno == ESRCH) {
++            kill(pid_, signal);
++        }
+ 
+ // hybris: TODO?
+ #if DISABLED_FOR_HYBRIS_SUPPORT
+-- 
+2.56.1
+

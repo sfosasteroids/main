@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for the Sailfish OS hybris-23.2 tree, Nothing Phone (3a).
+  Goes in $ANDROID_ROOT/.repo/local_manifests/.
+
+  Based on NullDebris/manifest asteroids-6.6-lineage-23.2.xml, with these
+  changes:
+  * the device tree, hardware/nothing and hybris-boot come from the
+    sfosasteroids forks (branches sailfish / asteroids) with the port's
+    changes;
+  * kernel, modules and devicetrees come from sfosasteroids (branch
+    sailfish): the Ubuntu Touch port's halium-16.0 trees (UDFPS LHBM,
+    FastRPC NUM_SESSIONS, our dtbo, halium.config) plus the Sailfish OS
+    config and build fixes;
+  * hardware/dolby is left out (inherit-product-if-exists, not used).
+-->
+<manifest>
+  <remote name="nulldebris" fetch="https://github.com/NullDebris/" />
+  <remote name="nulldebris-gl" fetch="https://gitlab.com/NullDebris/" />
+  <remote name="sfosasteroids" fetch="https://github.com/sfosasteroids/" />
+
+  <project path="device/nothing/asteroids" name="android_device_nothing_asteroids" remote="sfosasteroids" revision="sailfish" />
+  <project path="hardware/nothing" name="android_hardware_nothing" remote="sfosasteroids" revision="sailfish" />
+  <project path="vendor/nothing/asteroids" name="proprietary_vendor_nothing_asteroids" remote="nulldebris-gl" revision="lineage-23.2" />
+  <project path="packages/apps/ParanoidGlyph" name="packages_apps_ParanoidGlyph" remote="nulldebris" revision="lineage-23.1" />
+  <project path="packages/apps/GlyphAdapter" name="packages_apps_GlyphAdapter" remote="nulldebris" revision="15" />
+
+  <!-- hybris-23.2 pins droidmedia to "android15", deleted after it was merged
+       into master (sailfishos/droidmedia#133, 2026-09-02). master does not
+       build on Android 16 QPR2 (Camera::connect takes CameraCompatibilityInfo);
+       the android16-qpr2 branch adds that (7599d8b, 2026-10-17). -->
+  <remove-project name="sailfishos/droidmedia" />
+  <project path="external/droidmedia" name="sailfishos/droidmedia" remote="github" revision="android16-qpr2" />
+
+  <!-- hybris-boot with the asteroids partition map and Qualcomm USB
+       peripheral mode in the initrd (branch asteroids, on a16). -->
+  <remove-project name="mer-hybris/hybris-boot" />
+  <project path="hybris/hybris-boot" name="hybris-boot" remote="sfosasteroids" revision="asteroids" />
+
+  <!-- hybris-boot's Android.mk makes hybris-hal depend on libui_compat_layer,
+       which is defined in libhybris compat/ui. The hybris-23.2 manifest does
+       not include libhybris. It goes under hybris/ because Android 16 blocks
+       Android.mk files in external/ (androidmk_denylist.go). When build_packages.sh -mw later clones libhybris
+       under hybris/mw, its compat Android.mk files duplicate these modules. -->
+  <project path="hybris/libhybris" name="sailfishos-mirror/libhybris" remote="github" revision="master" />
+
+  <!-- Audio compat layer (audio.hidl_compat.default) for pulseaudio-modules-droid,
+       as in sailfishos-sony-pdx246/main local_manifests/halium.xml: upstream
+       Halium halium-16.0, pinned by SHA. -->
+  <project path="vendor/halium/hardware" name="Halium/android_vendor_halium_hardware" remote="github"
+           revision="0cc91ec4f596d10810adcaa80af7bb413ab6120f" upstream="halium-16.0" />
+
+  <project path="kernel/nothing/sm7635" name="kernel-nothing-sm7635" remote="sfosasteroids" revision="sailfish" />
+  <project path="kernel/nothing/sm7635-modules" name="kernel-nothing-sm7635-modules" remote="sfosasteroids" revision="sailfish" />
+  <project path="kernel/nothing/sm7635-devicetrees" name="kernel-nothing-sm7635-devicetrees" remote="sfosasteroids" revision="sailfish" />
+</manifest>

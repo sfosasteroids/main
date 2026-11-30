@@ -1,0 +1,23 @@
+#!/bin/sh
+# Run a command (or a shell) in the Sailfish OS Platform SDK.
+# The SDK is a rootless podman rootfs at ~/sailfish/sdk/sdk-root. Inside,
+# "porter" (uid 1000) is the host user and SDK root is host subuid 100000,
+# so files written to /hadk belong to the host user and nothing outside
+# ~/sailfish is touched. porter has passwordless sudo inside the SDK.
+#   ~/sailfish/sfossdk                     interactive shell in /hadk
+#   ~/sailfish/sfossdk sdk-assistant list  one command
+#   SFOSSDK_USER=root ~/sailfish/sfossdk   SDK root shell
+S="$HOME/sailfish"
+TTY_OPT="-i"; [ -t 0 ] && TTY_OPT="-it"
+exec podman run --rm $TTY_OPT $SFOSSDK_PODMAN_ARGS \
+  --uidmap 0:1:1000 --uidmap 1000:0:1 --uidmap 1001:1001:64535 \
+  --gidmap 0:1:1000 --gidmap 1000:0:1 --gidmap 1001:1001:64535 \
+  --user "${SFOSSDK_USER:-1000:1000}" \
+  --hostname SailfishSDK \
+  -e HOME=/home/porter -e USER=porter -e LANG=C -e LC_ALL=C \
+  -e ANDROID_ROOT=/home/porter/hadk -e DEVICE=asteroids -e HABUILD_DEVICE=asteroids \
+  -e VENDOR=nothing -e PORT_ARCH=aarch64 \
+  -v "$S/hadk:/hadk" -v "$S/sdk/home-porter:/home/porter" \
+  -v "$S/hadk:/home/porter/hadk" \
+  -v "$S/downloads:/downloads:ro" \
+  -w /home/porter/hadk --rootfs "$S/sdk/sdk-root" /bin/bash -lc "${*:-exec bash -l}"
